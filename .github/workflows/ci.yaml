@@ -26,3 +26,23 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    name: Deploy
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      # the hook builds the newest commit of master, so a run whose commit is no longer the
+      # newest leaves the deploy to the run of the newer one
+      - name: trigger deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATER_KEY: ${{ secrets.UPDATER_KEY }}
+        run: |
+          head=$(gh api "repos/${{ github.repository }}/commits/master" --jq .sha)
+          if [ "$head" != "${{ github.sha }}" ]; then
+            echo "master has moved on to $head, its own run deploys it"
+            exit 0
+          fi
+          curl --fail-with-body "https://hooks.terrty.net/update/erudite-api/${UPDATER_KEY}"
